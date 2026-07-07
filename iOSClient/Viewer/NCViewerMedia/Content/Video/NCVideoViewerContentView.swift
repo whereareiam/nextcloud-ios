@@ -18,8 +18,10 @@ struct NCVideoViewerContentView: View {
     let navigationBar: UINavigationBar?
     let canGoPrevious: Bool
     let canGoNext: Bool
+    let shouldAutoPlay: Bool
     let onPreviousPage: (() -> Void)?
     let onNextPage: (() -> Void)?
+    let onAutoPlayConsumed: () -> Void
     let onToggleChrome: (() -> Void)?
     let onClose: ((_ ocId: String?) -> Void)?
 
@@ -48,8 +50,10 @@ struct NCVideoViewerContentView: View {
         navigationBar: UINavigationBar? = nil,
         canGoPrevious: Bool = false,
         canGoNext: Bool = false,
+        shouldAutoPlay: Bool = false,
         onPreviousPage: (() -> Void)? = nil,
         onNextPage: (() -> Void)? = nil,
+        onAutoPlayConsumed: @escaping () -> Void = {},
         onToggleChrome: (() -> Void)? = nil,
         onClose: ((_ ocId: String?) -> Void)? = nil
     ) {
@@ -63,8 +67,10 @@ struct NCVideoViewerContentView: View {
         self.navigationBar = navigationBar
         self.canGoPrevious = canGoPrevious
         self.canGoNext = canGoNext
+        self.shouldAutoPlay = shouldAutoPlay
         self.onPreviousPage = onPreviousPage
         self.onNextPage = onNextPage
+        self.onAutoPlayConsumed = onAutoPlayConsumed
         self.onToggleChrome = onToggleChrome
         self.onClose = onClose
     }
@@ -91,6 +97,13 @@ struct NCVideoViewerContentView: View {
             Task {
                 await loadVideoIfSelected()
             }
+        }
+        .onChange(of: shouldAutoPlay) { _, shouldAutoPlay in
+            guard shouldAutoPlay else {
+                return
+            }
+
+            requestAutomaticPlaybackIfPossible()
         }
         .onReceive(NotificationCenter.default.publisher(for: .ncMediaViewerStopPlayback)) { _ in
             stopPlaybackForDeselection()
@@ -272,6 +285,32 @@ private extension NCVideoViewerContentView {
                 onSelectionRestored()
             }
     }
+
+    @MainActor
+    func beginPlaybackRequest() {
+        hasRequestedPlayback = true
+        isLaunchingPlayback = true
+        consumePageAutoPlayIfNeeded()
+    }
+
+    @MainActor
+    func requestAutomaticPlaybackIfPossible() {
+        guard isSelected else {
+            return
+        }
+
+        beginPlaybackRequest()
+        revealCurrentPlaybackIfNeeded()
+    }
+
+    @MainActor
+    func consumePageAutoPlayIfNeeded() {
+        guard shouldAutoPlay else {
+            return
+        }
+
+        onAutoPlayConsumed()
+    }
 }
 
 // MARK: - Loading
@@ -350,6 +389,7 @@ private extension NCVideoViewerContentView {
         if let localURL {
             loadResolvedVideo(
                 url: localURL,
+                shouldRequestPlayback: true,
                 expectedTaskIdentifier: expectedTaskIdentifier,
                 expectedLoadGeneration: expectedLoadGeneration
             )
@@ -384,6 +424,7 @@ private extension NCVideoViewerContentView {
 
         loadResolvedVideo(
             url: url,
+            shouldRequestPlayback: result.autoplay || shouldAutoPlay,
             expectedTaskIdentifier: expectedTaskIdentifier,
             expectedLoadGeneration: expectedLoadGeneration
         )
@@ -392,6 +433,7 @@ private extension NCVideoViewerContentView {
     @MainActor
     func loadResolvedVideo(
         url: URL,
+        shouldRequestPlayback: Bool,
         expectedTaskIdentifier: String,
         expectedLoadGeneration: UUID
     ) {
@@ -407,7 +449,12 @@ private extension NCVideoViewerContentView {
             return
         }
 
-        hasRequestedPlayback = false
+        if shouldRequestPlayback {
+            beginPlaybackRequest()
+        } else {
+            hasRequestedPlayback = false
+            isLaunchingPlayback = false
+        }
 
         playback.loadVideo(
             metadata: metadata,

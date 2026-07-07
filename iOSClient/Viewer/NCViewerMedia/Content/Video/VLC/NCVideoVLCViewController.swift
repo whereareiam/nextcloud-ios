@@ -57,6 +57,7 @@ final class NCVideoVLCViewController: UIViewController {
     internal var isScrubbing = false
     internal var isPlaybackRequested = false
     private weak var closePanGesture: UIPanGestureRecognizer?
+    private let sideDoubleTapSeekIntervalMilliseconds: Int32 = 15_000
 
     internal var shouldKeepControlsVisible: Bool {
         mediaPlayer.state != .playing && !mediaPlayer.isPlaying && !isPlaybackRequested
@@ -441,6 +442,15 @@ final class NCVideoVLCViewController: UIViewController {
     }
 
     private func configureTapGesture() {
+        let doubleTapGesture = UITapGestureRecognizer(
+            target: self,
+            action: #selector(handleDoubleTap(_:))
+        )
+        doubleTapGesture.numberOfTapsRequired = 2
+        doubleTapGesture.cancelsTouchesInView = false
+        doubleTapGesture.delegate = self
+        view.addGestureRecognizer(doubleTapGesture)
+
         let tapGesture = UITapGestureRecognizer(
             target: self,
             action: #selector(handleSingleTap(_:))
@@ -448,6 +458,7 @@ final class NCVideoVLCViewController: UIViewController {
         tapGesture.numberOfTapsRequired = 1
         tapGesture.cancelsTouchesInView = false
         tapGesture.delegate = self
+        tapGesture.require(toFail: doubleTapGesture)
         view.addGestureRecognizer(tapGesture)
     }
 
@@ -472,6 +483,17 @@ final class NCVideoVLCViewController: UIViewController {
             showControls(animated: true)
             scheduleControlsHide()
         }
+    }
+
+    @objc
+    private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+        let location = gesture.location(in: view)
+        let seekOffset = location.x < view.bounds.midX
+            ? -sideDoubleTapSeekIntervalMilliseconds
+            : sideDoubleTapSeekIntervalMilliseconds
+
+        seek(byMilliseconds: seekOffset)
+        scheduleControlsHide()
     }
 
     @objc

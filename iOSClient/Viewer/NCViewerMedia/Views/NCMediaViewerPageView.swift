@@ -207,8 +207,10 @@ struct NCMediaViewerPageView: View {
                 navigationBar: navigationBar,
                 canGoPrevious: canGoPrevious,
                 canGoNext: canGoNext,
+                shouldAutoPlay: effectiveShouldAutoPlay,
                 onPreviousPage: goToPreviousPageFromVideo,
                 onNextPage: goToNextPageFromVideo,
+                onAutoPlayConsumed: consumeAutoPlayIfNeeded,
                 onToggleChrome: onToggleChrome,
                 onClose: onClose
             )

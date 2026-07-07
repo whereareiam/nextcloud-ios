@@ -74,6 +74,7 @@ final class NCVideoAVPlayerViewController: UIViewController {
     internal var controlsVisible = false
     internal var isScrubbing = false
     private weak var closePanGesture: UIPanGestureRecognizer?
+    private let sideDoubleTapSeekIntervalSeconds = 15.0
 
     private var pictureInPictureController: AVPictureInPictureController?
     private var itemStatusObservation: NSKeyValueObservation?
@@ -538,6 +539,15 @@ final class NCVideoAVPlayerViewController: UIViewController {
     // MARK: - Gesture Handling
 
     private func configureTapGesture() {
+        let doubleTapGesture = UITapGestureRecognizer(
+            target: self,
+            action: #selector(handleDoubleTap(_:))
+        )
+        doubleTapGesture.numberOfTapsRequired = 2
+        doubleTapGesture.cancelsTouchesInView = false
+        doubleTapGesture.delegate = self
+        view.addGestureRecognizer(doubleTapGesture)
+
         let tapGesture = UITapGestureRecognizer(
             target: self,
             action: #selector(handleSingleTap(_:))
@@ -545,6 +555,7 @@ final class NCVideoAVPlayerViewController: UIViewController {
         tapGesture.numberOfTapsRequired = 1
         tapGesture.cancelsTouchesInView = false
         tapGesture.delegate = self
+        tapGesture.require(toFail: doubleTapGesture)
         view.addGestureRecognizer(tapGesture)
     }
 
@@ -573,6 +584,20 @@ final class NCVideoAVPlayerViewController: UIViewController {
             showControls(animated: true)
             scheduleControlsHide()
         }
+    }
+
+    @objc
+    private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+        guard !isPictureInPictureActive else {
+            return
+        }
+
+        let location = gesture.location(in: view)
+        let seekOffset = location.x < view.bounds.midX
+            ? -sideDoubleTapSeekIntervalSeconds
+            : sideDoubleTapSeekIntervalSeconds
+
+        seek(bySeconds: seekOffset)
     }
 
     // MARK: - Playback
